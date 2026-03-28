@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#071c2c">
+  <title>Team Ditch Pickle Fishing Dashboard</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root{
+      --bg:#071c2c;
+      --panel:#0f2b44;
+      --panel2:#143553;
+      --accent1:#ff6a00;
+      --accent2:#ffd400;
+      --text:#ffffff;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+      background:var(--bg);
+      color:var(--text);
+    }
+    header{
+      background:linear-gradient(180deg,var(--accent1),var(--accent2));
+      color:#111;
+      padding:16px 12px 14px;
+      text-align:center;
+      box-shadow:0 3px 10px rgba(0,0,0,.35);
+      overflow:hidden;
+    }
+    .brand-wordmark{
+      font-family: Impact, Haettenschweiler, "Arial Black", sans-serif;
+      font-size: clamp(28px, 7vw, 44px);
+      font-weight: 900;
+      font-style: italic;
+      line-height: 1;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #ffffff;
+      -webkit-text-stroke: 2px #0a1730;
+      text-shadow:
+        0 0 0 #0a1730,
+        3px 3px 0 #0a1730,
+        0 0 10px rgba(0,0,0,.15);
+      transform: skew(-10deg);
+    }
+    .brand-sub{
+      margin-top: 6px;
+      font-family: Impact, Haettenschweiler, "Arial Black", sans-serif;
+      font-size: clamp(14px, 3.5vw, 22px);
+      font-weight: 900;
+      font-style: italic;
+      line-height: 1;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #ffd400;
+      -webkit-text-stroke: 1px #0a1730;
+      text-shadow: 2px 2px 0 #0a1730;
+      transform: skew(-10deg);
+    }
+    .map-wrap{ position:relative; }
+    #map{ height:40vh; min-height:270px; }
+    .crosshair{
+      position:absolute;
+      left:50%;
+      top:50%;
+      transform:translate(-50%,-50%);
+      width:28px;
+      height:28px;
+      pointer-events:none;
+      z-index:999;
+    }
+    .crosshair:before,
+    .crosshair:after{
+      content:"";
+      position:absolute;
+      background:#ffd400;
+      box-shadow:0 0 0 2px rgba(10,23,48,.8);
+    }
+    .crosshair:before{ left:12px; top:0; width:4px; height:28px; }
+    .crosshair:after{ left:0; top:12px; width:28px; height:4px; }
+    .container{ padding:12px; }
+    .panel{
+      background:var(--panel);
+      border-radius:14px;
+      padding:14px;
+      margin-bottom:12px;
+      box-shadow:0 6px 16px rgba(0,0,0,.22);
+    }
+    .panel-title{ font-size:18px; font-weight:900; margin-bottom:10px; }
+    .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .stat{ background:var(--panel2); border-radius:12px; padding:10px; }
+    .stat-label{ font-size:12px; opacity:.8; margin-bottom:4px; }
+    .stat-value{ font-size:20px; font-weight:900; }
+    .small{ font-size:12px; opacity:.85; }
+    label{ display:block; font-size:14px; font-weight:800; margin:10px 0 6px; }
+    input, select, textarea, button{ width:100%; font-size:16px; border-radius:10px; }
+    input, select, textarea{ border:none; padding:12px; }
+    textarea{ min-height:90px; resize:vertical; }
+    button{
+      border:none;
+      padding:13px;
+      background:linear-gradient(180deg,var(--accent2),var(--accent1));
+      color:#111;
+      font-weight:900;
+      margin-top:12px;
+    }
+    .list-item{ background:var(--panel2); border-radius:10px; padding:10px; margin-top:8px; line-height:1.4; }
+    .empty{ font-size:14px; opacity:.7; }
+    .spot-actions{ display:flex; gap:8px; margin-top:8px; }
+    .spot-btn{
+      flex:1;
+      padding:10px;
+      border:none;
+      border-radius:8px;
+      font-weight:900;
+      font-size:14px;
+      background:linear-gradient(180deg,var(--accent2),var(--accent1));
+      color:#111;
+    }
+    .secondary-btn{ background:#284969; color:#fff; }
+    .danger-btn{ background:#6a2830; color:#fff; }
+    .score-box{ background:linear-gradient(180deg,#1a3b5f,#102741); border-radius:12px; padding:12px; }
+    .note{ margin-top:8px; font-size:12px; opacity:.82; }
+    .kicker{
+      display:inline-block;
+      margin-top:6px;
+      padding:4px 8px;
+      border-radius:999px;
+      background:#203f61;
+      font-size:12px;
+      font-weight:800;
+      margin-right:6px;
+    }
+    .map-status{ margin-top:8px; font-size:12px; font-weight:800; color:#ffd400; }
+    .coords{ margin-top:6px; font-size:12px; opacity:.85; }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip { background:#153554; color:#fff; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="brand-wordmark">Team Ditch Pickle</div>
+  <div class="brand-sub">Pocket Fishing Machine</div>
+</header>
+
+<div class="map-wrap">
+  <div id="map"></div>
+  <div class="crosshair"></div>
+</div>
+
+<div class="container">
+  <div class="panel">
+    <div class="panel-title">Save Spot From Map Center</div>
+    <button id="saveCenterBtn" type="button">Save Center Spot</button>
+    <div id="mapStatus" class="map-status">Pan the map until the crosshair is on your hole, then tap Save Center Spot. You can also long-press directly on the map to drop a spot like onX.</div>
+    <div id="centerCoords" class="coords"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Fishing Score</div>
+    <div class="score-box">
+      <div id="scoreValue" class="stat-value">--</div>
+      <div id="scoreReasons" class="small" style="margin-top:8px;">Loading...</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Actual River Height at Mt. Carmel Gauge</div>
+    <div class="grid2">
+      <div class="stat"><div class="stat-label">Gage Height</div><div id="gageHeight" class="stat-value">--</div></div>
+      <div class="stat"><div class="stat-label">Discharge</div><div id="discharge" class="stat-value">--</div></div>
+    </div>
+    <div class="grid2" style="margin-top:10px;">
+      <div class="stat"><div class="stat-label">Water Temp</div><div id="waterTemp" class="stat-value">--</div></div>
+      <div class="stat"><div class="stat-label">Updated</div><div id="usgsUpdated" class="stat-value" style="font-size:14px;">--</div></div>
+    </div>
+    <div id="usgsNote" class="note">Loading gauge...</div>
+    <div class="note">Spot depth estimator uses your saved sonar depth plus gauge-height change. It is a working estimate, not true sonar.</div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Weather</div>
+    <div class="grid2">
+      <div class="stat"><div class="stat-label">Outside Temp</div><div id="airTemp" class="stat-value">--</div></div>
+      <div class="stat"><div class="stat-label">Feels Like</div><div id="feelsLike" class="stat-value">--</div></div>
+    </div>
+    <div class="grid2" style="margin-top:10px;">
+      <div class="stat"><div class="stat-label">Wind</div><div id="wind" class="stat-value">--</div><div id="windDir" class="small">--</div></div>
+      <div class="stat"><div class="stat-label">Pressure</div><div id="pressure" class="stat-value">--</div><div id="precip" class="small">Precip: --</div></div>
+    </div>
+    <div id="weatherUpdated" class="note">Weather updated: --</div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Conditions</div>
+    <div class="grid2">
+      <div class="stat">
+        <div class="stat-label">Bite Window</div>
+        <div id="biteLabel" class="stat-value">--</div>
+        <div id="biteDetail" class="small" style="margin-top:6px;">--</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Moon Phase</div>
+        <div id="moonPhase" class="stat-value">--</div>
+        <div id="moonAge" class="small" style="margin-top:6px;">--</div>
+        <div id="moonNote" class="small">--</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Log Catfish</div>
+    <label>Location</label>
+    <input id="location" placeholder="Coffee Island, White River mouth, bridge piling...">
+
+    <div class="grid2">
+      <div>
+        <label>Species</label>
+        <select id="species">
+          <option value="Channel Cat">Channel Cat</option>
+          <option value="Blue Cat">Blue Cat</option>
+          <option value="Flathead Cat">Flathead Cat</option>
+        </select>
+      </div>
+      <div>
+        <label>Weight (lb)</label>
+        <input id="weight" type="number" inputmode="decimal" step="0.1" placeholder="12.5">
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div>
+        <label>Rig Type</label>
+        <select id="rigType">
+          <option value="3 Way Rig">3 Way Rig</option>
+          <option value="Santee Rig">Santee Rig</option>
+          <option value="Carolina Rig">Carolina Rig</option>
+          <option value="Dip Tube">Dip Tube</option>
+        </select>
+      </div>
+      <div>
+        <label>Sonar Depth (ft)</label>
+        <input id="sonarDepth" type="number" inputmode="decimal" step="0.1" placeholder="18.0">
+      </div>
+    </div>
+
+    <label>Bait</label>
+    <input id="bait" placeholder="Cut bluegill, skipjack, shad, live bait...">
+
+    <label>Notes</label>
+    <textarea id="notes" placeholder="Current seam, wood, hole edge, anchor, drift, snag, weather, etc."></textarea>
+
+    <button id="saveCatchBtn" type="button">Save Catch</button>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Saved Fishing Spots</div>
+    <div class="small">Long-press on the map to drop a point exactly where you want, or use Save Center Spot.</div>
+    <div id="spots"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Catch Log</div>
+    <div id="logArea"></div>
+  </div>
+</div>
+
+<script>
+const SITE_NO = "03377500";
+const LAT = 38.4019;
+const LON = -87.7528;
+
+const usgsUrl =
+  "https://waterservices.usgs.gov/nwis/iv/?format=json&sites=" +
+  SITE_NO +
+  "&parameterCd=00065,00060,00010&siteStatus=all";
+
+const weatherUrl =
+  "https://api.open-meteo.com/v1/forecast?latitude=" +
+  LAT +
+  "&longitude=" +
+  LON +
+  "&current=temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,precipitation,surface_pressure&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto";
+
+let currentGaugeHeight = null;
+let catches = JSON.parse(localStorage.getItem("tdp_catches_v4") || "[]");
+let spots = JSON.parse(localStorage.getItem("tdp_spots_v4") || "[]");
+let markers = [];
+
+function esc(v) {
+  if (v === null || v === undefined) return "";
+  return String(v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\"/g, "&quot;");
+}
+
+function fmtNumber(v, digits = 1) {
+  const n = Number(v);
+  if (Number.isNaN(n)) return "--";
+  return n.toFixed(digits);
+}
+
+function degToCompass(deg) {
+  if (deg === null || deg === undefined || Number.isNaN(Number(deg))) return "--";
+  const dirs = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+  const ix = Math.round(Number(deg) / 22.5) % 16;
+  return dirs[ix];
+}
+
+function formatUpdated(dt) {
+  try {
+    return new Date(dt).toLocaleString();
+  } catch (e) {
+    return dt || "--";
+  }
+}
+
+function getBiteWindow() {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 9) {
+    return { label: "Good", detail: "Morning feed window. Good for current seams, outside bends, and eddies." };
+  }
+  if (h >= 9 && h < 17) {
+    return { label: "Fair", detail: "Midday can slow down. Focus on holes, wood, ledges, and current breaks." };
+  }
+  if (h >= 17 && h < 23) {
+    return { label: "Prime", detail: "Evening window. Strong period for channel, blue, and flathead cats." };
+  }
+  return { label: "Good", detail: "Night catfish window. Slow presentations near cover and travel routes can pay off." };
+}
+
+function getMoonPhase() {
+  const now = new Date();
+  const synodicMonth = 29.53058867;
+  const knownNewMoon = new Date("2000-01-06T18:14:00Z");
+  const daysSince = (now.getTime() - knownNewMoon.getTime()) / 86400000;
+  let age = daysSince % synodicMonth;
+  if (age < 0) age += synodicMonth;
+
+  let phase = "";
+  let note = "";
+
+  if (age < 1.84566) { phase = "New Moon"; note = "Often strong for night feeding."; }
+  else if (age < 5.53699) { phase = "Waxing Crescent"; note = "Building activity window."; }
+  else if (age < 9.22831) { phase = "First Quarter"; note = "Good moving-water period."; }
+  else if (age < 12.91963) { phase = "Waxing Gibbous"; note = "Often solid evening action."; }
+  else if (age < 16.61096) { phase = "Full Moon"; note = "Strong night bite potential."; }
+  else if (age < 20.30228) { phase = "Waning Gibbous"; note = "Can stay good around travel routes and deeper edges."; }
+  else if (age < 23.99361) { phase = "Last Quarter"; note = "Fair to good, especially around cover."; }
+  else if (age < 27.68493) { phase = "Waning Crescent"; note = "Usually slower, but low-light windows still matter."; }
+  else { phase = "New Moon"; note = "Often strong for night feeding."; }
+
+  return { phase, age: age.toFixed(1) + " days", note };
+}
+
+async function loadUSGS() {
+  const fallback = {
+    gageHeight: "--",
+    gageHeightNum: null,
+    discharge: "--",
+    waterTemp: "--",
+    waterTempNum: null,
+    updated: "Unavailable",
+    note: "USGS data unavailable"
+  };
+
+  try {
+    const res = await fetch(usgsUrl, { cache: "no-store" });
+    const data = await res.json();
+    const series = data?.value?.timeSeries || [];
+
+    function latestValue(code) {
+      const item = series.find(s => (s?.variable?.variableCode || [])[0]?.value === code);
+      const vals = item?.values?.[0]?.value || [];
+      return vals.length ? vals[vals.length - 1] : null;
+    }
+
+    const g = latestValue("00065");
+    const q = latestValue("00060");
+    const wt = latestValue("00010");
+
+    const gNum = g && g.value !== undefined ? Number(g.value) : null;
+    const wtNum = wt && wt.value !== undefined ? Number(wt.value) : null;
+
+    return {
+      gageHeight: gNum !== null && !Number.isNaN(gNum) ? fmtNumber(gNum, 2) + " ft" : "--",
+      gageHeightNum: gNum,
+      discharge: q ? Number(q.value).toLocaleString() + " cfs" : "--",
+      waterTemp: wtNum !== null && !Number.isNaN(wtNum) ? fmtNumber(wtNum, 1) + " °C" : "--",
+      waterTempNum: wtNum,
+      updated: formatUpdated((g && g.dateTime) || (q && q.dateTime) || (wt && wt.dateTime) || ""),
+      note: "Live from USGS gauge " + SITE_NO
+    };
+  } catch (e) {
+    return fallback;
+  }
+}
+
+async function loadWeather() {
+  const fallback = {
+    airTemp: "--",
+    feelsLike: "--",
+    wind: "--",
+    windDir: "--",
+    pressure: "--",
+    precip: "--",
+    updated: "Unavailable"
+  };
+
+  try {
+    const res = await fetch(weatherUrl, { cache: "no-store" });
+    const data = await res.json();
+    const c = data?.current || {};
+
+    return {
+      airTemp: c.temperature_2m !== undefined ? fmtNumber(c.temperature_2m, 1) + " °F" : "--",
+      feelsLike: c.apparent_temperature !== undefined ? fmtNumber(c.apparent_temperature, 1) + " °F" : "--",
+      wind: c.wind_speed_10m !== undefined ? fmtNumber(c.wind_speed_10m, 1) + " mph" : "--",
+      windDir: c.wind_direction_10m !== undefined ? degToCompass(c.wind_direction_10m) + " (" + Math.round(c.wind_direction_10m) + "°)" : "--",
+      pressure: c.surface_pressure !== undefined ? fmtNumber(c.surface_pressure, 1) + " hPa" : "--",
+      precip: c.precipitation !== undefined ? fmtNumber(c.precipitation, 2) + " in/hr" : "--",
+      updated: formatUpdated(c.time || "")
+    };
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function fishingScore(usgs, weather, bite) {
+  let score = 5.0;
+  const reasons = [];
+
+  if (bite.label === "Prime") { score += 2.0; reasons.push("Prime bite window"); }
+  else if (bite.label === "Good") { score += 1.0; reasons.push("Good bite window"); }
+
+  const wt = Number(usgs.waterTempNum);
+  if (!Number.isNaN(wt)) {
+    if (wt >= 15 && wt <= 27) { score += 1.5; reasons.push("Good water temp"); }
+    else if (wt >= 10 && wt < 15) { score += 0.7; reasons.push("Improving water temp"); }
+    else if (wt < 7 || wt > 30) { score -= 0.7; reasons.push("Challenging water temp"); }
+  }
+
+  const wind = parseFloat(String(weather.wind).replace(/[^\d.-]/g, ""));
+  if (!Number.isNaN(wind)) {
+    if (wind <= 12) { score += 0.7; reasons.push("Manageable wind"); }
+    else if (wind > 18) { score -= 0.8; reasons.push("Heavy wind"); }
+  }
+
+  const flowNum = parseFloat(String(usgs.discharge).replace(/[^\d.-]/g, ""));
+  if (!Number.isNaN(flowNum) && flowNum > 0) { score += 0.3; reasons.push("Live river flow available"); }
+
+  score = Math.max(1, Math.min(10, score));
+  return { value: score.toFixed(1) + " / 10", reasons };
+}
+
+const map = L.map('map', {
+  zoomControl: true,
+  tap: true,
+  touchZoom: true,
+  dragging: true,
+  doubleClickZoom: true,
+  boxZoom: false,
+  keyboard: false
+}).setView([38.491, -87.77], 10);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+setTimeout(() => map.invalidateSize(), 250);
+setTimeout(() => map.invalidateSize(), 1000);
+
+function estimateDepthForSpot(spot){
+  if (
+    currentGaugeHeight === null ||
+    spot.savedGaugeHeight === null ||
+    spot.savedGaugeHeight === undefined ||
+    spot.referenceDepth === null ||
+    spot.referenceDepth === undefined ||
+    spot.referenceDepth === ""
+  ) return null;
+
+  const refDepth = Number(spot.referenceDepth);
+  const refGauge = Number(spot.savedGaugeHeight);
+  if (Number.isNaN(refDepth) || Number.isNaN(refGauge)) return null;
+  return refDepth + (currentGaugeHeight - refGauge);
+}
+
+function saveSpots(){ localStorage.setItem("tdp_spots_v4", JSON.stringify(spots)); }
+function saveCatches(){ localStorage.setItem("tdp_catches_v4", JSON.stringify(catches)); }
+function setMapStatus(msg){ document.getElementById("mapStatus").textContent = msg; }
+
+function spotPopupHtml(p){
+  const est = estimateDepthForSpot(p);
+  let popup = "<b>" + esc(p.name) + "</b><br>" + esc(p.lat.toFixed(5)) + ", " + esc(p.lng.toFixed(5));
+  if (p.referenceDepth !== null && p.referenceDepth !== undefined && p.referenceDepth !== "") {
+    popup += "<br>Saved sonar depth: " + esc(Number(p.referenceDepth).toFixed(1)) + " ft";
+  }
+  if (p.savedGaugeHeight !== null && p.savedGaugeHeight !== undefined && p.savedGaugeHeight !== "") {
+    popup += "<br>Saved gauge: " + esc(Number(p.savedGaugeHeight).toFixed(2)) + " ft";
+  }
+  if (est !== null) popup += "<br><b>Estimated current depth: " + esc(est.toFixed(1)) + " ft</b>";
+  return popup;
+}
+
+function redrawMarkers(openNewest = false){
+  markers.forEach(m => map.removeLayer(m));
+  markers = [];
+  let newest = null;
+  spots.forEach((p, idx) => {
+    const marker = L.marker([p.lat, p.lng]).addTo(map).bindPopup(spotPopupHtml(p));
+    markers.push(marker);
+    if (idx === spots.length - 1) newest = marker;
+  });
+  if (openNewest && newest) newest.openPopup();
+}
+
+function useSpot(name){
+  document.getElementById("location").value = name;
+  window.scrollTo({ top: document.body.scrollHeight * 0.35, behavior: "smooth" });
+}
+
+function flyToSpot(lat, lng){ map.setView([lat, lng], 14); }
+
+function deleteSpot(index){
+  if (!window.confirm("Delete this spot?")) return;
+  spots.splice(index, 1);
+  saveSpots();
+  renderSpots(false);
+  setMapStatus("Spot deleted.");
+}
+
+function renderSpots(openNewest = false){
+  const area = document.getElementById("spots");
+  area.innerHTML = "";
+
+  if(!spots.length){
+    area.innerHTML = '<div class="empty">No saved spots yet.</div>';
+    redrawMarkers(false);
+    return;
+  }
+
+  spots.slice().reverse().forEach((p, reverseIndex) => {
+    const realIndex = spots.length - 1 - reverseIndex;
+    const est = estimateDepthForSpot(p);
+    let depthHtml = "";
+    if (p.referenceDepth !== null && p.referenceDepth !== undefined && p.referenceDepth !== "") {
+      depthHtml += "<div class='kicker'>Saved sonar: " + esc(Number(p.referenceDepth).toFixed(1)) + " ft</div>";
+    }
+    if (p.savedGaugeHeight !== null && p.savedGaugeHeight !== undefined && p.savedGaugeHeight !== "") {
+      depthHtml += "<div class='kicker'>Saved gauge: " + esc(Number(p.savedGaugeHeight).toFixed(2)) + " ft</div>";
+    }
+    if (est !== null) {
+      depthHtml += "<div class='kicker'>Estimated now: " + esc(est.toFixed(1)) + " ft</div>";
+    }
+
+    const div = document.createElement("div");
+    div.className = "list-item";
+    div.innerHTML =
+      "<b>" + esc(p.name) + "</b><br>" +
+      esc(p.lat.toFixed(5)) + ", " + esc(p.lng.toFixed(5)) + "<br>" +
+      "<small>" + esc(p.time) + "</small>" +
+      depthHtml +
+      '<div class="spot-actions">' +
+      '<button class="spot-btn use-spot-btn" data-name="' + esc(p.name) + '">Use This Spot</button>' +
+      '<button class="spot-btn secondary-btn view-spot-btn" data-lat="' + p.lat + '" data-lng="' + p.lng + '">View</button>' +
+      '</div>' +
+      '<div class="spot-actions">' +
+      '<button class="spot-btn danger-btn delete-spot-btn" data-index="' + realIndex + '">Delete</button>' +
+      '</div>';
+    area.appendChild(div);
+  });
+
+  redrawMarkers(openNewest);
+
+  document.querySelectorAll(".use-spot-btn").forEach(btn => btn.addEventListener("click", function(){ useSpot(this.dataset.name || ""); }));
+  document.querySelectorAll(".view-spot-btn").forEach(btn => btn.addEventListener("click", function(){ flyToSpot(Number(this.dataset.lat), Number(this.dataset.lng)); }));
+  document.querySelectorAll(".delete-spot-btn").forEach(btn => btn.addEventListener("click", function(){ deleteSpot(Number(this.dataset.index)); }));
+}
+
+function saveCatch(){
+  const entry = {
+    location: document.getElementById("location").value || "Unknown spot",
+    species: document.getElementById("species").value,
+    weight: document.getElementById("weight").value || "",
+    rigType: document.getElementById("rigType").value,
+    sonarDepth: document.getElementById("sonarDepth").value || "",
+    bait: document.getElementById("bait").value || "",
+    notes: document.getElementById("notes").value || "",
+    time: new Date().toLocaleString()
+  };
+  catches.push(entry);
+  saveCatches();
+
+  document.getElementById("location").value = "";
+  document.getElementById("weight").value = "";
+  document.getElementById("bait").value = "";
+  document.getElementById("notes").value = "";
+  document.getElementById("sonarDepth").value = "";
+  document.getElementById("species").selectedIndex = 0;
+  document.getElementById("rigType").selectedIndex = 0;
+  renderCatches();
+}
+
+function renderCatches(){
+  const area = document.getElementById("logArea");
+  area.innerHTML = "";
+  if(!catches.length){
+    area.innerHTML = '<div class="empty">No catches logged yet.</div>';
+    return;
+  }
+  catches.slice().reverse().forEach(c => {
+    const div = document.createElement("div");
+    div.className = "list-item";
+    let html = "<b>" + esc(c.location) + "</b><br>" + esc(c.species);
+    if(c.weight) html += " • " + esc(c.weight) + " lb";
+    html += "<br>Rig: " + esc(c.rigType || "-");
+    if(c.sonarDepth) html += "<br>Actual Depth: " + esc(c.sonarDepth) + " ft";
+    html += "<br>Bait: " + esc(c.bait || "-");
+    if(c.notes) html += "<br>" + esc(c.notes);
+    html += "<br><small>" + esc(c.time) + "</small>";
+    div.innerHTML = html;
+    area.appendChild(div);
+  });
+}
+
+function updateCenterCoords(){
+  const c = map.getCenter();
+  document.getElementById("centerCoords").textContent = "Center: " + c.lat.toFixed(5) + ", " + c.lng.toFixed(5);
+}
+
+function promptForSpotInfo(defaultName){
+  let name = window.prompt("Name this fishing spot:", defaultName);
+  if (name === null) return null;
+  name = name.trim() || defaultName;
+
+  let sonarDepthInput = window.prompt("Actual sonar depth at this spot right now? Enter feet, or leave blank:", "");
+  if (sonarDepthInput === null) sonarDepthInput = "";
+  sonarDepthInput = sonarDepthInput.trim();
+
+  let referenceDepth = null;
+  if (sonarDepthInput !== "") {
+    const parsed = Number(sonarDepthInput);
+    if (!Number.isNaN(parsed)) referenceDepth = parsed;
+  }
+  return { name, referenceDepth };
+}
+
+function addSpotAtLatLng(latlng){
+  const info = promptForSpotInfo("Spot " + (spots.length + 1));
+  if (!info) return;
+
+  const spot = {
+    name: info.name,
+    lat: latlng.lat,
+    lng: latlng.lng,
+    time: new Date().toLocaleString(),
+    referenceDepth: info.referenceDepth,
+    savedGaugeHeight: currentGaugeHeight
+  };
+
+  spots.push(spot);
+  saveSpots();
+  renderSpots(true);
+  setMapStatus("Saved " + spot.name + ".");
+}
+
+let longPressFired = false;
+map.on('contextmenu', function(e){
+  longPressFired = true;
+  addSpotAtLatLng(e.latlng);
+});
+map.on('click', function(){
+  if (longPressFired) {
+    longPressFired = false;
+    return;
+  }
+  setMapStatus("Tip: long-press on the map to drop a spot exactly where you want, or use Save Center Spot.");
+});
+
+map.on("moveend", updateCenterCoords);
+
+document.getElementById("saveCenterBtn").addEventListener("click", function(){
+  addSpotAtLatLng(map.getCenter());
+});
+document.getElementById("saveCatchBtn").addEventListener("click", saveCatch);
+
+async function initData(){
+  const bite = getBiteWindow();
+  const moon = getMoonPhase();
+  const [usgs, weather] = await Promise.all([loadUSGS(), loadWeather()]);
+  currentGaugeHeight = usgs.gageHeightNum;
+  const score = fishingScore(usgs, weather, bite);
+
+  document.getElementById("scoreValue").textContent = score.value;
+  document.getElementById("scoreReasons").textContent = score.reasons.join(" • ") || "--";
+
+  document.getElementById("gageHeight").textContent = usgs.gageHeight;
+  document.getElementById("discharge").textContent = usgs.discharge;
+  document.getElementById("waterTemp").textContent = usgs.waterTemp;
+  document.getElementById("usgsUpdated").textContent = usgs.updated;
+  document.getElementById("usgsNote").textContent = usgs.note;
+
+  document.getElementById("airTemp").textContent = weather.airTemp;
+  document.getElementById("feelsLike").textContent = weather.feelsLike;
+  document.getElementById("wind").textContent = weather.wind;
+  document.getElementById("windDir").textContent = weather.windDir;
+  document.getElementById("pressure").textContent = weather.pressure;
+  document.getElementById("precip").textContent = "Precip: " + weather.precip;
+  document.getElementById("weatherUpdated").textContent = "Weather updated: " + weather.updated;
+
+  document.getElementById("biteLabel").textContent = bite.label;
+  document.getElementById("biteDetail").textContent = bite.detail;
+  document.getElementById("moonPhase").textContent = moon.phase;
+  document.getElementById("moonAge").textContent = "Age: " + moon.age;
+  document.getElementById("moonNote").textContent = moon.note;
+
+  renderSpots(false);
+}
+
+renderCatches();
+renderSpots(false);
+updateCenterCoords();
+initData();
+</script>
+</body>
+</html>
